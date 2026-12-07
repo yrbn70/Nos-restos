@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#e0442b">
+<meta name="robots" content="noindex, nofollow">
+<title>Nos restos</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nos restos">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+/* VOICE  : complice, rapide, une main au resto
+   IDEA   : l'addition du resto — un ticket qu'on annote entre potes
+   PICTURE: la note maison en gros, couleur selon la note
+   COLOUR : blanc, encre, rouge tomate, moutarde
+   TYPE   : Fraunces pour titres et notes, Inter pour le reste */
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#141210);--card:light-dark(#f6f3ef,#1f1c19);--ink:light-dark(#1b1916,#f3efe9);
+  --mute:light-dark(#6d665e,#a59d93);--line:light-dark(#e6e0d8,#34302b);--red:#e0442b;--red-ink:light-dark(#c2331c,#ff6b52);
+  --mus:#f2b134;--ok:#2f8a57;--r:14px;--safe-b:env(safe-area-inset-bottom,0px)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,.serif{font-family:Fraunces,Georgia,serif;line-height:1.1;margin:0}
+h1{font-size:30px}h2{font-size:22px}h3{font-size:18px}
+a{color:var(--red-ink)}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{width:100%;font-size:16px;padding:11px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg)}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--red);outline-offset:1px}
+textarea{min-height:90px;resize:vertical}
+label{display:block;font-weight:600;font-size:14px;margin:14px 0 6px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg);font-weight:600;cursor:pointer;text-decoration:none;color:var(--ink)}
+.btn.main{background:var(--red);border-color:var(--red);color:#fff}
+.btn.small{min-height:36px;padding:0 12px;font-size:14px}
+.btn.danger{color:var(--red-ink)}
+.btn[disabled]{opacity:.5;pointer-events:none}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grow{flex:1}
+.mute{color:var(--mute)}.small{font-size:14px}
+.wrap{max-width:720px;margin:0 auto;padding:16px 16px calc(96px + var(--safe-b))}
+.card{background:var(--card);border-radius:var(--r);padding:14px}
+.stack>*+*{margin-top:10px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{position:sticky;top:0;z-index:500;background:var(--bg);border-bottom:1px solid var(--line);padding:calc(10px + env(safe-area-inset-top,0px)) 16px 10px}
+.top .in{max-width:720px;margin:0 auto;display:flex;align-items:center;gap:10px}
+.logo{font-family:Fraunces,serif;font-weight:800;font-size:22px;color:var(--red-ink);text-decoration:none}
+.tabs{position:fixed;bottom:0;left:0;right:0;z-index:600;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:var(--safe-b)}
+.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0 9px;font-size:12px;font-weight:600;color:var(--mute);text-decoration:none}
+.tabs a svg{width:24px;height:24px}
+.tabs a.on{color:var(--red-ink)}
+.tabs a.plus svg{background:var(--red);color:#fff;border-radius:50%;padding:3px;width:30px;height:30px;margin-top:-4px}
+#toast{position:fixed;left:50%;bottom:calc(84px + var(--safe-b));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;z-index:900;max-width:92vw;display:none}
+#modal{position:fixed;inset:0;z-index:950;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;padding:16px}
+#modal img{max-width:100%;max-height:90vh;border-radius:10px}
+</style>
+<header class="top" id="top" hidden><div class="in"><a class="logo" href="#chercher" id="appName">Nos restos</a><span class="grow"></span><span class="mute small" id="who"></span></div></header>
+
+<style>
+.note{display:inline-flex;align-items:center;justify-content:center;font-family:Fraunces,serif;font-weight:800;border-radius:12px;color:#fff;min-width:46px;height:46px;font-size:24px;padding:0 8px}
+.note.lg{min-width:76px;height:76px;font-size:40px;border-radius:18px}
+.note.sm{min-width:34px;height:34px;font-size:17px;border-radius:9px}
+.n0{background:#6b6b6b}.n1{background:#8a6d5b}.n2{background:#c98a2b}.n3{background:#d9a400;color:#1b1916}.n4{background:#e0442b}.n5{background:#9e1030}.nx{background:var(--line);color:var(--mute)}
+.label{font-family:Fraunces,serif;font-weight:600;font-size:15px;line-height:1.2}
+.chip{display:inline-flex;align-items:center;min-height:32px;padding:0 11px;border-radius:999px;border:1.5px solid var(--line);font-size:14px;background:var(--bg);cursor:pointer;user-select:none}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip.ro{cursor:default;min-height:26px;font-size:13px;padding:0 9px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1.5px solid var(--line);border-radius:999px;overflow:hidden}
+.seg button{border:0;background:none;min-height:40px;font-weight:600;cursor:pointer}
+.seg button.on{background:var(--ink);color:var(--bg)}
+.resto{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:start;text-decoration:none;color:inherit}
+.resto h3{margin-bottom:2px}
+.meta{font-size:14px;color:var(--mute)}
+.empty{text-align:center;padding:36px 12px;color:var(--mute)}
+#map{height:62vh;min-height:340px;border-radius:var(--r);z-index:1}
+.pin{background:var(--red);color:#fff;font:800 13px/1 Inter,sans-serif;border-radius:10px;padding:5px 7px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);white-space:nowrap;text-align:center}
+.pin.vide{background:#6b6b6b}
+.pin.envie{background:var(--mus);color:#1b1916}
+.panel{border:1.5px solid var(--line);border-radius:var(--r);padding:4px 14px 14px;margin-top:10px}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+@media(max-width:420px){.g2{grid-template-columns:minmax(0,1fr)}}
+.big-notes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.big-notes button{border:2px solid transparent;border-radius:12px;min-height:56px;font:800 24px Fraunces,serif;color:#fff;cursor:pointer;opacity:.45}
+.big-notes button.on{opacity:1;border-color:var(--ink);transform:scale(1.04)}
+.mini{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.mini button{min-height:38px;border-radius:8px;border:1.5px solid var(--line);background:var(--bg);font-weight:700;cursor:pointer}
+.mini button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.photos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.photos img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;cursor:zoom-in;background:var(--line)}
+.ph{position:relative}.ph button{position:absolute;top:4px;right:4px;border:0;border-radius:999px;background:rgba(0,0,0,.7);color:#fff;width:28px;height:28px;cursor:pointer}
+.bars div{display:grid;grid-template-columns:110px 1fr 34px;gap:8px;align-items:center;font-size:14px;margin:4px 0}
+.bars i{display:block;height:8px;border-radius:9px;background:var(--line);overflow:hidden}.bars i b{display:block;height:100%;background:var(--red)}
+.feed-item{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start;padding:12px 0;border-bottom:1px solid var(--line);text-decoration:none;color:inherit}
+.hero{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center}
+.login{max-width:400px;margin:8vh auto 0;padding:24px 16px}
+.login h1{font-size:44px;color:var(--red-ink)}
+.sugg{border:1.5px solid var(--line);border-radius:10px;margin-top:6px;overflow:hidden}
+.sugg button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:var(--bg);padding:11px 12px;cursor:pointer}
+.sugg button:last-child{border-bottom:0}
+details summary{cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:center}
+table{width:100%;border-collapse:collapse;font-size:14px}td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+.hint{font-size:13px;color:var(--mute);margin-top:4px}
+.spin{display:inline-block;width:18px;height:18px;border:2.5px solid var(--line);border-top-color:var(--red);border-radius:50%;animation:sp 0.8s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+<main id="app"><div class="empty"><span class="spin"></span><p>Chargement…</p></div></main>
+
+<nav class="tabs" id="tabs" hidden>
+  <a href="#chercher" data-t="chercher"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Chercher</a>
+  <a href="#fil" data-t="fil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Fil</a>
+  <a href="#ajouter" data-t="ajouter" class="plus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>Ajouter</a>
+  <a href="#membres" data-t="membres"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c2 .7 3.2 2.4 3.6 5.2"/></svg>Potes</a>
+  <a href="#moi" data-t="moi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.2 4.2-6.5 8-6.5s7 2.3 8 6.5"/></svg>Moi</a>
+</nav>
+<div id="toast" role="status"></div>
+<div id="modal"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+/* ======================= CONFIGURATION ======================= */
+const CONFIG = {
+  SUPABASE_URL: 'https://VOTRE-PROJET.supabase.co',   // Supabase > Project Settings > API > Project URL
+  SUPABASE_KEY: 'VOTRE_CLE_PUBLISHABLE',              // Supabase > Project Settings > API Keys > publishable (ou anon)
+  APP_NAME: 'Nos restos',
+};
+/* ============================================================= */
+
+const NOTES = ["J'aurais préféré manger mes mains", "Au moins je suis pas mort de faim",
+  "J'aurais dû manger des pâtes au beurre chez moi", "On est mieux là qu'en taule", "Banger", "C'EST QUOI CE POULET"];
+const PRIX = ['', '€', '€\u2060€', '€\u2060€\u2060€', '€\u2060€\u2060€\u2060€'];
+const PRIX_TXT = ['', 'moins de 15 €', '15 à 30 €', '30 à 50 €', 'plus de 50 €'];
+const OCCASIONS = ['Entre potes', 'En couple', 'En famille', 'Repas pro', 'Grande tablée', 'Solo'];
+const DETAILS = [['n_cuisine', 'Cuisine'], ['n_service', 'Service'], ['n_ambiance', 'Ambiance'], ['n_qp', 'Qualité/prix']];
+const FAMILLES = ['Régime', 'Occasion', 'Cadre', 'Pratique', 'Autre'];
+const PHOTO_MAX_PX = 1280, PHOTO_CIBLE = 300 * 1024, PHOTOS_PAR_AVIS = 3;
+const PHOTON = 'https://photon.komoot.io/api/';
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const app = $('#app');
+document.title = CONFIG.APP_NAME; $('#appName').textContent = CONFIG.APP_NAME;
+
+if (CONFIG.SUPABASE_URL.includes('VOTRE-PROJET')) {
+  app.innerHTML = '<div class="login"><h1>Presque prêt</h1><p>Renseigne l\'adresse et la clé de ton projet Supabase dans le bloc CONFIGURATION en haut du fichier <b>index.html</b>.</p></div>';
+  throw new Error('Configuration manquante');
+}
+const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY);
+
+const S = { session: null, me: null, villes: [], cuisines: [], tags: [], profiles: [], restos: [], pos: null,
+  f: Object.assign({ q: '', ville: '', cuisine: '', prix: '', noteMin: '', ami: '', statut: '', tri: 'moyenne', tags: [], vue: 'liste' }, lire('filtres') || {}) };
+
+/* ---------- utilitaires ---------- */
+function esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function lire(k) { try { return JSON.parse(localStorage.getItem('nr_' + k)); } catch { return null; } }
+function ecrire(k, v) { try { localStorage.setItem('nr_' + k, JSON.stringify(v)); } catch {} }
+let toastT;
+function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => t.style.display = 'none', 3200); }
+function erreur(e) {
+  console.error(e);
+  const m = e?.message || String(e);
+  if (/Invalid login/i.test(m)) return 'E-mail ou mot de passe incorrect';
+  if (e?.code === '23505') return 'Cet élément existe déjà';
+  if (/row-level security|permission denied/i.test(m)) return 'Action non autorisée';
+  if (/Failed to fetch|NetworkError/i.test(m)) return 'Pas de connexion internet';
+  return m;
+}
+function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+function cle(s) { return String(s || '').trim().toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '').replace(/([a-z]{3,})[sx]$/, '$1'); }
+function plain(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+function dateFr(d) { if (!d) return ''; const x = new Date(String(d).length === 10 ? d + 'T12:00:00' : d); return x.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }); }
+function today() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+function prenom(id) { return S.profiles.find(p => p.id === id)?.prenom || 'Un ancien membre'; }
+function nomVille(id) { return S.villes.find(v => v.id === +id)?.nom || ''; }
+function noteCls(n) { return n == null ? 'nx' : 'n' + Math.round(n); }
+function noteBadge(n, size = '') { return `<span class="note ${size} ${noteCls(n)}">${n == null ? '–' : esc(String(n).replace('.', ','))}</span>`; }
+function noteLabel(n) { return n == null ? 'Pas encore noté' : NOTES[Math.round(n)]; }
+function restoById(id) { return S.restos.find(r => r.id === +id); }
+function sauverFiltres() { ecrire('filtres', S.f); }
+function busy(btn, on) { if (!btn) return; btn.disabled = on; if (on) { btn.dataset.t = btn.innerHTML; btn.innerHTML = '<span class="spin"></span>'; } else if (btn.dataset.t) btn.innerHTML = btn.dataset.t; }
+function gmaps(r) { const q = encodeURIComponent([r.nom, r.adresse, r.ville].filter(Boolean).join(' ')); return `https://www.google.com/maps/search/?api=1&query=${q}`; }
+function gdir(r) { const d = r.lat != null ? `${r.lat},${r.lon}` : encodeURIComponent([r.nom, r.adresse, r.ville].filter(Boolean).join(' ')); return `https://www.google.com/maps/dir/?api=1&destination=${d}`; }
+function safeUrl(u) { u = String(u || '').trim(); if (!u) return ''; if (!/^https?:\/\//i.test(u)) u = 'https://' + u; return /^https:\/\/[^\s"'<>]+$/i.test(u) || /^http:\/\/[^\s"'<>]+$/i.test(u) ? u : ''; }
+
+/* ---------- photos : compression avant envoi ---------- */
+async function compresser(file) {
+  let img;
+  try { img = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch {
+    img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error('Format de photo non pris en charge')); i.src = URL.createObjectURL(file); });
+  }
+  const w0 = img.width, h0 = img.height, k = Math.min(1, PHOTO_MAX_PX / Math.max(w0, h0));
+  const c = document.createElement('canvas'); c.width = Math.round(w0 * k); c.height = Math.round(h0 * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  if (img.close) img.close();
+  const enc = (type, q) => new Promise(r => c.toBlob(r, type, q));
+  let type = 'image/webp', b = await enc(type, 0.8);
+  if (!b || b.type !== 'image/webp') { type = 'image/jpeg'; b = await enc(type, 0.82); }
+  for (const q of [0.7, 0.6, 0.5, 0.4]) { if (b.size <= PHOTO_CIBLE) break; b = await enc(type, q); }
+  return b; // réencodage = métadonnées (EXIF, GPS) supprimées
+}
+async function envoyerPhoto(blob, restoId) {
+  const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
+  const path = `${S.me.id}/${restoId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+  const { error } = await sb.storage.from('photos').upload(path, blob, { contentType: blob.type, cacheControl: '31536000' });
+  if (error) throw error;
+  return path;
+}
+const urlCache = new Map();
+async function urls(paths) {
+  const manque = paths.filter(p => !(urlCache.get(p)?.exp > Date.now()));
+  if (manque.length) {
+    const { data, error } = await sb.storage.from('photos').createSignedUrls(manque, 3600);
+    if (!error) (data || []).forEach(d => d.signedUrl && urlCache.set(d.path, { url: d.signedUrl, exp: Date.now() + 3300e3 }));
+  }
+  return Object.fromEntries(paths.map(p => [p, urlCache.get(p)?.url || '']));
+}
+async function remplirPhotos(root = app) {
+  const imgs = $$('img[data-path]', root); if (!imgs.length) return;
+  const u = await urls([...new Set(imgs.map(i => i.dataset.path))]);
+  imgs.forEach(i => { if (u[i.dataset.path]) i.src = u[i.dataset.path]; });
+}
+function photosHtml(paths) { return paths?.length ? `<div class="photos">${paths.map(p => `<img alt="Photo" loading="lazy" data-path="${esc(p)}">`).join('')}</div>` : ''; }
+document.addEventListener('click', e => {
+  const i = e.target.closest('.photos img'); const m = $('#modal');
+  if (i && i.src) { m.innerHTML = ''; const big = new Image(); big.src = i.src; big.alt = 'Photo'; m.append(big); m.style.display = 'flex'; }
+  else if (e.target === m || (e.target.tagName === 'IMG' && e.target.parentNode === m)) m.style.display = 'none';
+});
+
+/* ---------- OpenStreetMap (Photon) ---------- */
+async function photon(q, ville, resto = true) {
+  const p = new URLSearchParams({ q, limit: resto ? 8 : 1 });
+  if (ville?.lat != null) { p.set('lat', ville.lat); p.set('lon', ville.lon); }
+  if (resto) ['amenity:restaurant', 'amenity:fast_food', 'amenity:cafe', 'amenity:bar', 'amenity:pub', 'amenity:food_court', 'amenity:ice_cream'].forEach(t => p.append('osm_tag', t));
+  const r = await fetch(PHOTON + '?' + p, { headers: { Accept: 'application/json' } });
+  if (!r.ok) throw new Error('Recherche indisponible');
+  return ((await r.json()).features || []).map(f => {
+    const a = f.properties || {};
+    return { nom: a.name || '', adresse: [[a.housenumber, a.street].filter(Boolean).join(' '), [a.postcode, a.city].filter(Boolean).join(' ')].filter(Boolean).join(', '),
+      quartier: a.district || a.locality || '', lon: f.geometry?.coordinates?.[0], lat: f.geometry?.coordinates?.[1],
+      osm_ref: a.osm_type && a.osm_id ? a.osm_type + a.osm_id : null, type: a.osm_value || '' };
+  });
+}
+
+/* ---------- données ---------- */
+async function q(p) { const { data, error } = await p; if (error) throw error; return data; }
+async function chargerRefs() {
+  const [villes, cuisines, tags, profiles] = await Promise.all([
+    q(sb.from('villes').select('*').order('nom')), q(sb.from('cuisines').select('*').order('nom')),
+    q(sb.from('tags').select('*').order('nom')), q(sb.from('profiles').select('id,prenom,is_admin,actif').order('prenom'))]);
+  Object.assign(S, { villes, cuisines, tags, profiles });
+}
+async function chargerRestos() { S.restos = await q(sb.from('restos_stats').select('*').limit(5000)); }
+function tagsDe(r) { return (r.tag_ids || []).map(id => S.tags.find(t => t.id === id)).filter(Boolean); }
+
+/* ---------- démarrage et connexion ---------- */
+async function demarrer(session) {
+  S.session = session;
+  if (!session) { S.me = null; return vueConnexion(); }
+  try {
+    const me = await q(sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle());
+    if (!me || !me.actif) { $('#top').hidden = $('#tabs').hidden = true; app.innerHTML = `<div class="login"><h1>Accès suspendu</h1><p>Ton compte n'est pas actif. Vois avec l'administrateur du guide.</p><button class="btn" id="out">Se déconnecter</button></div>`; $('#out').onclick = () => sb.auth.signOut(); return; }
+    S.me = me;
+    await Promise.all([chargerRefs(), chargerRestos()]);
+    $('#top').hidden = $('#tabs').hidden = false; $('#who').textContent = me.prenom;
+    if (!lire('prenom_ok_' + me.id) && me.prenom === (session.user.email || '').split('@')[0]) location.hash = '#moi';
+    router();
+  } catch (e) { app.innerHTML = `<div class="login"><h1>Oups</h1><p>${esc(erreur(e))}</p><button class="btn" onclick="location.reload()">Réessayer</button></div>`; }
+}
+function vueConnexion() {
+  $('#top').hidden = $('#tabs').hidden = true;
+  app.innerHTML = `<form class="login" id="f"><h1>${esc(CONFIG.APP_NAME)}</h1><p class="mute">Le guide de restos de la bande. Connecte-toi avec les identifiants envoyés par l'admin.</p>
+    <label for="em">E-mail</label><input id="em" type="email" autocomplete="username" required>
+    <label for="pw">Mot de passe</label><input id="pw" type="password" autocomplete="current-password" required>
+    <p><button class="btn main" style="width:100%">Se connecter</button></p><p class="hint">Mot de passe oublié ? Demande à l'admin de t'en donner un nouveau.</p></form>`;
+  $('#f').onsubmit = async e => {
+    e.preventDefault(); const b = $('button', e.target); busy(b, true);
+    const { error } = await sb.auth.signInWithPassword({ email: $('#em').value.trim(), password: $('#pw').value });
+    busy(b, false); if (error) toast(erreur(error));
+  };
+}
+let lastUid, demarre = false;
+sb.auth.onAuthStateChange((ev, session) => {
+  const uid = session?.user?.id || null;
+  if (demarre && uid === lastUid) return; demarre = true; lastUid = uid;
+  setTimeout(() => demarrer(session), 0);
+});
+
+/* ---------- routeur ---------- */
+let carte = null;
+function router() {
+  if (!S.me) return;
+  const h = location.hash.slice(1) || 'chercher';
+  const [vue, id] = h.split(/-(.+)/);
+  $$('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.t === vue || (vue === 'membre' && a.dataset.t === 'membres') || (vue === 'admin' && a.dataset.t === 'moi')));
+  if (carte) { carte.remove(); carte = null; }
+  window.scrollTo(0, 0);
+  const vues = { chercher: vueChercher, resto: vueResto, avis: vueAvis, modifier: vueModifierAvis, ajouter: vueAjouter, editer: vueEditerResto, fil: vueFil, membres: vueMembres, membre: vueMembre, moi: vueMoi, admin: vueAdmin };
+  (vues[vue] || vueChercher)(id);
+}
+window.addEventListener('hashchange', router);
+
+/* ---------- CHERCHER : filtres + liste + carte ---------- */
+function filtrer() {
+  const f = S.f, mots = plain(f.q).split(/\s+/).filter(Boolean);
+  let l = S.restos.filter(r =>
+    (!f.ville || r.ville_id === +f.ville) && (!f.cuisine || r.cuisine_id === +f.cuisine) &&
+    (!f.prix || (r.prix && r.prix <= +f.prix)) && (f.noteMin === '' || (r.moyenne != null && r.moyenne >= +f.noteMin)) &&
+    (!f.ami || (r.auteurs || []).includes(f.ami) || (r.envieux || []).includes(f.ami)) &&
+    (!f.tags.length || f.tags.every(t => (r.tag_ids || []).includes(t))) &&
+    (f.statut !== 'teste' || r.nb_avis > 0) && (f.statut !== 'atester' || r.nb_avis === 0) &&
+    (f.statut !== 'envies' || (r.envieux || []).includes(S.me.id)) &&
+    mots.every(m => plain([r.nom, r.quartier, r.adresse, r.cuisine].join(' ')).includes(m)));
+  const dist = r => (S.pos && r.lat != null) ? (r.lat - S.pos[0]) ** 2 + ((r.lon - S.pos[1]) * Math.cos(S.pos[0] * Math.PI / 180)) ** 2 : 1e9;
+  const tri = { moyenne: (a, b) => (b.moyenne ?? -1) - (a.moyenne ?? -1) || b.nb_avis - a.nb_avis,
+    avis: (a, b) => b.nb_avis - a.nb_avis || (b.moyenne ?? -1) - (a.moyenne ?? -1),
+    recent: (a, b) => String(b.dernier_avis || b.created_at).localeCompare(String(a.dernier_avis || a.created_at)),
+    distance: (a, b) => dist(a) - dist(b), nom: (a, b) => a.nom.localeCompare(b.nom, 'fr') }[f.tri] || (() => 0);
+  return l.sort(tri);
+}
+function nbFiltres() { const f = S.f; return ['ville', 'cuisine', 'prix', 'noteMin', 'ami', 'statut'].filter(k => f[k] !== '').length + f.tags.length; }
+function opts(list, val, vide) { return `<option value="">${vide}</option>` + list.map(([v, t]) => `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(t)}</option>`).join(''); }
+function tagChips(sel, cls = '') {
+  return FAMILLES.map(fam => { const ts = S.tags.filter(t => (FAMILLES.includes(t.famille) ? t.famille : 'Autre') === fam); if (!ts.length) return '';
+    return `<div class="small mute" style="margin:10px 0 4px">${fam}</div><div class="chips ${cls}">${ts.map(t => `<span class="chip ${sel.includes(t.id) ? 'on' : ''}" data-tag="${t.id}" role="button" tabindex="0">${esc(t.nom)}</span>`).join('')}</div>`; }).join('');
+}
+function vueChercher() {
+  const f = S.f;
+  app.innerHTML = `<div class="wrap">
+    <div class="row"><input class="grow" id="q" type="search" placeholder="Nom, quartier, cuisine…" value="${esc(f.q)}" style="flex:1 1 200px">
+      <button class="btn" id="bf">Filtres${nbFiltres() ? ` (${nbFiltres()})` : ''}</button></div>
+    <div class="panel" id="panel" hidden>
+      <div class="g2">
+        <div><label for="fv">Ville</label><select id="fv">${opts(S.villes.map(v => [v.id, v.nom]), f.ville, 'Toutes')}</select></div>
+        <div><label for="fc">Cuisine</label><select id="fc">${opts(S.cuisines.map(c => [c.id, c.nom]), f.cuisine, 'Toutes')}</select></div>
+        <div><label for="fp">Budget max</label><select id="fp">${opts([1, 2, 3, 4].map(i => [i, PRIX[i] + ' · ' + PRIX_TXT[i]]), f.prix, 'Peu importe')}</select></div>
+        <div><label for="fn">Note du groupe</label><select id="fn">${opts([5, 4, 3, 2].map(i => [i, i + ' et plus']), f.noteMin, 'Peu importe')}</select></div>
+        <div><label for="fa">Un pote en particulier</label><select id="fa">${opts(S.profiles.filter(p => p.actif).map(p => [p.id, p.prenom]), f.ami, 'Tout le monde')}</select></div>
+        <div><label for="fs">Statut</label><select id="fs">${opts([['teste', 'Déjà testés'], ['atester', 'Jamais testés'], ['envies', 'Mes envies à tester']], f.statut, 'Tous')}</select></div>
+      </div>
+      <label>Tags</label>${tagChips(f.tags, 'ftags')}
+      <p class="row"><button class="btn small" id="raz">Tout effacer</button><button class="btn small main" id="ok">Voir les résultats</button></p>
+    </div>
+    <div class="row" style="margin:12px 0">
+      <div class="seg grow" style="flex:1 1 160px"><button data-v="liste" class="${f.vue === 'liste' ? 'on' : ''}">Liste</button><button data-v="carte" class="${f.vue === 'carte' ? 'on' : ''}">Carte</button></div>
+      <select id="tri" style="width:auto;flex:0 1 190px" aria-label="Trier">${opts([['moyenne', 'Mieux notés'], ['avis', 'Plus d\'avis'], ['recent', 'Récents'], ['distance', 'Près de moi'], ['nom', 'Nom']], f.tri, 'Tri').replace('<option value="">Tri</option>', '')}</select>
+    </div>
+    <div id="res"></div></div>`;
+  const maj = () => { sauverFiltres(); $('#bf').textContent = 'Filtres' + (nbFiltres() ? ` (${nbFiltres()})` : ''); resultats(); };
+  $('#q').oninput = debounce(e => { f.q = e.target.value; maj(); }, 200);
+  $('#bf').onclick = () => $('#panel').hidden = !$('#panel').hidden;
+  $('#ok').onclick = () => { $('#panel').hidden = true; };
+  [['#fv', 'ville'], ['#fc', 'cuisine'], ['#fp', 'prix'], ['#fn', 'noteMin'], ['#fa', 'ami'], ['#fs', 'statut']].forEach(([s, k]) => $(s).onchange = e => { f[k] = e.target.value; maj(); });
+  $('.ftags', app)?.parentNode.addEventListener('click', e => { const c = e.target.closest('[data-tag]'); if (!c) return; const id = +c.dataset.tag; f.tags = f.tags.includes(id) ? f.tags.filter(x => x !== id) : [...f.tags, id]; c.classList.toggle('on'); maj(); });
+  $('#raz').onclick = () => { Object.assign(f, { ville: '', cuisine: '', prix: '', noteMin: '', ami: '', statut: '', tags: [] }); sauverFiltres(); vueChercher(); $('#panel').hidden = false; };
+  $$('.seg button').forEach(b => b.onclick = () => { f.vue = b.dataset.v; $$('.seg button').forEach(x => x.classList.toggle('on', x === b)); maj(); });
+  $('#tri').onchange = e => { f.tri = e.target.value; if (f.tri === 'distance') localiser(maj); else maj(); };
+  if (f.tri === 'distance' && !S.pos) localiser(maj);
+  resultats();
+}
+function localiser(then) {
+  if (!navigator.geolocation) return toast('Localisation indisponible sur cet appareil');
+  navigator.geolocation.getCurrentPosition(p => { S.pos = [p.coords.latitude, p.coords.longitude]; then?.(); },
+    () => toast('Localisation refusée'), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+}
+function carteResto(r) {
+  const ts = tagsDe(r).slice(0, 4);
+  return `<a class="resto card" href="#resto-${r.id}">${noteBadge(r.moyenne)}<div>
+    <h3>${esc(r.nom)}</h3>
+    <div class="meta">${esc([r.ville, r.quartier, r.cuisine, PRIX[r.prix || 0]].filter(Boolean).join(' · '))}</div>
+    <div class="label" style="margin-top:4px">${esc(noteLabel(r.moyenne))}</div>
+    <div class="meta">${r.nb_avis ? `${r.nb_avis} avis` : 'Aucun avis'}${r.envieux?.length ? ` · ${r.envieux.length} veu${r.envieux.length > 1 ? 'lent' : 't'} tester` : ''}</div>
+    ${ts.length ? `<div class="chips" style="margin-top:6px">${ts.map(t => `<span class="chip ro">${esc(t.nom)}</span>`).join('')}</div>` : ''}
+  </div></a>`;
+}
+function resultats() {
+  const l = filtrer(), res = $('#res'); if (!res) return;
+  if (carte) { carte.remove(); carte = null; }
+  if (S.f.vue === 'carte') {
+    const avecPos = l.filter(r => r.lat != null);
+    res.innerHTML = `<div id="map"></div><p class="hint">${avecPos.length} resto${avecPos.length > 1 ? 's' : ''} sur la carte${l.length > avecPos.length ? ` · ${l.length - avecPos.length} sans position` : ''}. <button class="btn small" id="loc">Me localiser</button></p>`;
+    const v = S.villes.find(x => x.id === +S.f.ville) || S.villes[0];
+    carte = L.map('map', { zoomControl: true }).setView(v?.lat != null ? [v.lat, v.lon] : [46.6, 2.5], v ? 13 : 5);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(carte);
+    const pts = avecPos.map(r => {
+      const cls = r.moyenne == null ? ((r.envieux || []).length ? 'envie' : 'vide') : '';
+      const m = L.marker([r.lat, r.lon], { icon: L.divIcon({ className: '', html: `<div class="pin ${cls}">${r.moyenne == null ? '?' : esc(String(r.moyenne).replace('.', ','))}</div>`, iconSize: null }) }).addTo(carte);
+      const pop = document.createElement('div'); const a = document.createElement('a'); a.href = '#resto-' + r.id; a.textContent = r.nom; a.style.fontWeight = '700';
+      const s = document.createElement('div'); s.textContent = noteLabel(r.moyenne); pop.append(a, s); m.bindPopup(pop);
+      return [r.lat, r.lon];
+    });
+    if (pts.length) carte.fitBounds(pts, { padding: [30, 30], maxZoom: 15 });
+    if (S.pos) L.circleMarker(S.pos, { radius: 8, color: '#1d6fe0', fillOpacity: .8 }).addTo(carte);
+    $('#loc').onclick = () => localiser(() => { carte.setView(S.pos, 15); L.circleMarker(S.pos, { radius: 8, color: '#1d6fe0', fillOpacity: .8 }).addTo(carte); });
+    return;
+  }
+  res.innerHTML = l.length ? `<p class="meta">${l.length} resto${l.length > 1 ? 's' : ''}</p><div class="stack">${l.slice(0, 300).map(carteResto).join('')}</div>`
+    : `<div class="empty"><p>Aucun resto ne correspond.</p><a class="btn main" href="#ajouter">Ajouter un resto</a></div>`;
+}
+
+/* ---------- FICHE RESTO ---------- */
+async function vueResto(id) {
+  const r = restoById(id);
+  if (!r) { app.innerHTML = '<div class="wrap empty">Resto introuvable. <a href="#chercher">Retour</a></div>'; return; }
+  app.innerHTML = '<div class="wrap empty"><span class="spin"></span></div>';
+  let avis;
+  try { avis = await q(sb.from('avis').select('*').eq('resto_id', r.id).order('date_visite', { ascending: false }).order('created_at', { ascending: false })); }
+  catch (e) { app.innerHTML = `<div class="wrap empty">${esc(erreur(e))}</div>`; return; }
+  const moy = k => { const v = avis.map(a => a[k]).filter(x => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
+  const prixMoy = moy('prix_pp');
+  const jeVeux = (r.envieux || []).includes(S.me.id);
+  const peutEditer = r.created_by === S.me.id || S.me.is_admin;
+  const site = safeUrl(r.site);
+  app.innerHTML = `<div class="wrap stack">
+    <a href="#chercher" class="small">← Retour</a>
+    <div class="hero">${noteBadge(r.moyenne, 'lg')}<div><h1>${esc(r.nom)}</h1><div class="label">${esc(noteLabel(r.moyenne))}</div>
+      <div class="meta">${r.nb_avis ? `Moyenne de ${new Set(avis.map(a => a.auteur)).size} pote${new Set(avis.map(a => a.auteur)).size > 1 ? 's' : ''} · ${r.nb_avis} avis` : 'Personne ne l\'a encore testé'}</div></div></div>
+    <div class="meta">${esc([r.cuisine, PRIX[r.prix || 0] && PRIX[r.prix] + ' ' + PRIX_TXT[r.prix]].filter(Boolean).join(' · '))}</div>
+    <div>${esc([r.adresse, r.quartier && !plain(r.adresse).includes(plain(r.quartier)) ? r.quartier : '', r.ville && !plain(r.adresse).includes(plain(r.ville)) ? r.ville : ''].filter(Boolean).join(' · '))}</div>
+    ${r.telephone ? `<div class="small">Tél. ${esc(r.telephone)}</div>` : ''}
+    <div class="row">
+      <a class="btn main" href="#avis-${r.id}">Donner mon avis</a>
+      <button class="btn" id="envie">${jeVeux ? 'Retirer de mes envies' : 'Je veux tester'}</button>
+      <a class="btn" href="${esc(gmaps(r))}" target="_blank" rel="noopener">Google Maps</a>
+      <a class="btn" href="${esc(gdir(r))}" target="_blank" rel="noopener">Itinéraire</a>
+      ${site ? `<a class="btn" href="${esc(site)}" target="_blank" rel="noopener">Site</a>` : ''}
+    </div>
+    ${(r.envieux || []).length ? `<div class="small mute">Veu${r.envieux.length > 1 ? 'lent' : 't'} tester : ${r.envieux.map(u => `<a href="#membre-${u}">${esc(prenom(u))}</a>`).join(', ')}</div>` : ''}
+    <div><div class="chips" id="rtags">${tagsDe(r).map(t => `<span class="chip ro">${esc(t.nom)}</span>`).join('')}</div>
+      <details style="margin-top:6px"><summary class="small">Modifier les tags</summary><div id="tp"></div><p><button class="btn small main" id="savetags">Enregistrer les tags</button></p></details></div>
+    ${avis.length ? `<div class="card"><h3 style="margin-bottom:8px">Le détail du groupe</h3><div class="bars">
+      ${DETAILS.map(([k, l]) => { const m = moy(k); return m == null ? '' : `<div><span>${l}</span><i><b style="width:${m / 5 * 100}%"></b></i><span>${m.toFixed(1).replace('.', ',')}</span></div>`; }).join('')}
+      </div>${prixMoy != null ? `<p class="small" style="margin:8px 0 0">Payé en moyenne : <b>${Math.round(prixMoy)} € par personne</b></p>` : ''}</div>` : ''}
+    <h2 style="margin-top:18px">Avis</h2>
+    <div class="stack">${avis.length ? avis.map(a => avisHtml(a, false)).join('') : '<p class="mute">Aucun avis pour l\'instant. Lance-toi !</p>'}</div>
+    ${peutEditer ? `<p class="row" style="margin-top:18px"><a class="btn small" href="#editer-${r.id}">Modifier la fiche</a>${S.me.is_admin ? '<button class="btn small danger" id="delresto">Supprimer le resto</button>' : ''}</p>` : ''}
+  </div>`;
+  remplirPhotos();
+  $('#envie').onclick = async e => {
+    busy(e.target, true);
+    try {
+      if (jeVeux) await q(sb.from('envies').delete().eq('resto_id', r.id).eq('membre', S.me.id));
+      else await q(sb.from('envies').insert({ resto_id: r.id }));
+      await chargerRestos(); toast(jeVeux ? 'Retiré de tes envies' : 'Ajouté à tes envies'); vueResto(r.id);
+    } catch (er) { busy(e.target, false); toast(erreur(er)); }
+  };
+  const picker = tagPicker($('#tp'), r.tag_ids || []);
+  $('#savetags').onclick = async e => {
+    const avant = r.tag_ids || [], apres = picker.sel();
+    const plus = apres.filter(t => !avant.includes(t)), moins = avant.filter(t => !apres.includes(t));
+    busy(e.target, true);
+    try {
+      if (plus.length) await q(sb.from('resto_tags').insert(plus.map(t => ({ resto_id: r.id, tag_id: t }))));
+      if (moins.length) { const { data, error } = await sb.from('resto_tags').delete().eq('resto_id', r.id).in('tag_id', moins).select(); if (error) throw error; if ((data || []).length < moins.length) toast('Seul le créateur de la fiche ou l\'admin peut retirer un tag'); }
+      await chargerRestos(); vueResto(r.id); toast('Tags enregistrés');
+    } catch (er) { busy(e.target, false); toast(erreur(er)); }
+  };
+  bindAvisActions(() => vueResto(r.id));
+  $('#delresto') && ($('#delresto').onclick = () => confirmer('Supprimer ce resto, tous ses avis et ses photos ?', async () => {
+    const photos = avis.flatMap(a => a.photos || []);
+    await q(sb.from('restos').delete().eq('id', r.id));
+    if (photos.length) await sb.storage.from('photos').remove(photos);
+    await chargerRestos(); location.hash = '#chercher'; toast('Resto supprimé');
+  }));
+}
+function avisHtml(a, avecResto) {
+  const r = restoById(a.resto_id), mine = a.auteur === S.me.id;
+  const det = DETAILS.filter(([k]) => a[k] != null).map(([k, l]) => `${l} ${a[k]}/5`).join(' · ');
+  return `<div class="card" data-avis="${a.id}"><div class="hero" style="gap:10px">${noteBadge(a.note)}<div>
+      ${avecResto && r ? `<a href="#resto-${r.id}"><b>${esc(r.nom)}</b></a> <span class="meta">${esc(r.ville || '')}</span><br>` : ''}
+      <div class="label">${esc(NOTES[a.note])}</div>
+      <div class="meta"><a href="#membre-${a.auteur}">${esc(prenom(a.auteur))}</a> · ${dateFr(a.date_visite)}${a.occasion ? ' · ' + esc(a.occasion) : ''}${a.prix_pp != null ? ' · ' + Math.round(a.prix_pp) + ' €/pers.' : ''}</div></div></div>
+    ${det ? `<div class="small mute" style="margin-top:8px">${det}</div>` : ''}
+    ${a.commentaire ? `<p style="margin:8px 0;white-space:pre-line">${esc(a.commentaire)}</p>` : ''}
+    ${a.plats_top ? `<div class="small"><b>À commander :</b> ${esc(a.plats_top)}</div>` : ''}
+    ${a.plats_flop ? `<div class="small"><b>À éviter :</b> ${esc(a.plats_flop)}</div>` : ''}
+    ${a.photos?.length ? `<div style="margin-top:8px">${photosHtml(a.photos)}</div>` : ''}
+    ${mine || S.me.is_admin ? `<div class="row" style="margin-top:8px">${mine ? `<a class="btn small" href="#modifier-${a.id}">Modifier</a>` : ''}<button class="btn small danger" data-del="${a.id}">Supprimer</button></div>` : ''}
+  </div>`;
+}
+function bindAvisActions(apres) {
+  $$('[data-del]').forEach(b => b.onclick = () => confirmer('Supprimer cet avis ?', async () => {
+    const id = +b.dataset.del;
+    const a = await q(sb.from('avis').select('photos').eq('id', id).maybeSingle());
+    await q(sb.from('avis').delete().eq('id', id));
+    if (a?.photos?.length) await sb.storage.from('photos').remove(a.photos);
+    await chargerRestos(); toast('Avis supprimé'); apres();
+  }));
+}
+function confirmer(msg, action) {
+  const m = $('#modal'); m.innerHTML = `<div class="card" style="max-width:360px;background:var(--bg)"><p>${esc(msg)}</p><div class="row"><button class="btn" id="non">Annuler</button><button class="btn main" id="oui">Confirmer</button></div></div>`;
+  m.style.display = 'flex';
+  $('#non').onclick = () => m.style.display = 'none';
+  $('#oui').onclick = async e => { busy(e.target, true); try { await action(); } catch (er) { toast(erreur(er)); } m.style.display = 'none'; };
+}
+
+/* ---------- sélecteur de tags (avec anti-doublons) ---------- */
+function tagPicker(el, initial) {
+  let sel = [...initial];
+  const draw = () => {
+    el.innerHTML = `${tagChips(sel, 'ptags')}
+      <label for="nt">Nouveau tag</label><div class="row"><input id="nt" class="grow" placeholder="Ex. Brunch le samedi" maxlength="40" style="flex:1 1 180px"><button type="button" class="btn small" id="ntb">Créer</button></div><div id="nts"></div>`;
+    $('#nt', el).oninput = e => {
+      const k = cle(e.target.value), box = $('#nts', el);
+      if (k.length < 2) { box.innerHTML = ''; return; }
+      const proches = S.tags.filter(t => t.cle === k || t.cle.includes(k) || k.includes(t.cle) || (k.length > 3 && t.cle.startsWith(k.slice(0, 4)))).slice(0, 5);
+      box.innerHTML = proches.length ? `<div class="hint">Existe déjà ? Touche pour le choisir :</div><div class="chips" style="margin-top:4px">${proches.map(t => `<span class="chip" data-pick="${t.id}">${esc(t.nom)}</span>`).join('')}</div>` : '';
+    };
+    $('#ntb', el).onclick = async () => {
+      const nom = $('#nt', el).value.trim(); if (!nom) return;
+      const exist = S.tags.find(t => t.cle === cle(nom));
+      if (exist) { if (!sel.includes(exist.id)) sel.push(exist.id); toast(`« ${exist.nom} » existe déjà : il est sélectionné`); return draw(); }
+      try {
+        const t = await q(sb.from('tags').insert({ nom, famille: 'Autre' }).select().single());
+        S.tags.push(t); sel.push(t.id); toast('Tag créé'); draw();
+      } catch (e) {
+        if (e.code === '23505') { await chargerRefs(); const t = S.tags.find(x => x.cle === cle(nom)); if (t && !sel.includes(t.id)) sel.push(t.id); toast('Ce tag existe déjà : il est sélectionné'); draw(); }
+        else toast(erreur(e));
+      }
+    };
+  };
+  el.addEventListener('click', e => {
+    const c = e.target.closest('[data-tag],[data-pick]'); if (!c) return;
+    const id = +(c.dataset.tag || c.dataset.pick);
+    if (c.dataset.pick) { if (!sel.includes(id)) sel.push(id); return draw(); }
+    sel = sel.includes(id) ? sel.filter(x => x !== id) : [...sel, id]; c.classList.toggle('on');
+  });
+  draw();
+  return { sel: () => sel };
+}
+
+/* ---------- AVIS : création et modification ---------- */
+function vueModifierAvis(id) { vueAvis(null, +id); }
+async function vueAvis(restoId, avisId) {
+  let a = { note: null, date_visite: today(), photos: [] };
+  if (avisId) {
+    try { a = await q(sb.from('avis').select('*').eq('id', avisId).single()); } catch (e) { app.innerHTML = `<div class="wrap empty">${esc(erreur(e))}</div>`; return; }
+    if (a.auteur !== S.me.id) { app.innerHTML = '<div class="wrap empty">Tu ne peux modifier que tes avis.</div>'; return; }
+    restoId = a.resto_id;
+  }
+  const r = restoById(restoId); if (!r) { app.innerHTML = '<div class="wrap empty">Resto introuvable.</div>'; return; }
+  let gardees = [...(a.photos || [])], nouvelles = [];
+  app.innerHTML = `<form class="wrap" id="f">
+    <a href="#resto-${r.id}" class="small">← ${esc(r.nom)}</a>
+    <h1 style="margin:8px 0 4px">${avisId ? 'Modifier mon avis' : 'Mon avis'}</h1><p class="mute" style="margin:0">${esc(r.nom)} · ${esc(r.ville)}</p>
+    <label>Ta note</label>
+    <div class="big-notes" id="bn">${NOTES.map((_, i) => `<button type="button" class="n${i} ${a.note === i ? 'on' : ''}" data-n="${i}" aria-label="${i} : ${esc(NOTES[i])}">${i}</button>`).join('')}</div>
+    <p class="label" id="nl" style="min-height:20px;margin:8px 0 0">${a.note != null ? esc(NOTES[a.note]) : 'Touche une note de 0 à 5'}</p>
+    <details ${DETAILS.some(([k]) => a[k] != null) ? 'open' : ''}><summary>Notes détaillées (facultatif)</summary>
+      ${DETAILS.map(([k, l]) => `<label>${l}</label><div class="mini" data-k="${k}">${[1, 2, 3, 4, 5].map(i => `<button type="button" class="${a[k] === i ? 'on' : ''}" data-v="${i}">${i}</button>`).join('')}</div>`).join('')}
+    </details>
+    <div class="g2">
+      <div><label for="dv">Date de la visite</label><input id="dv" type="date" value="${esc(a.date_visite)}" max="${today()}" required></div>
+      <div><label for="pp">Payé par personne (€)</label><input id="pp" type="number" inputmode="decimal" min="0" step="0.5" value="${a.prix_pp ?? ''}"></div>
+    </div>
+    <label for="oc">Occasion</label><select id="oc">${opts(OCCASIONS.map(o => [o, o]), a.occasion || '', '—')}</select>
+    <label for="co">Ton avis</label><textarea id="co" placeholder="Ce qu'il faut savoir…">${esc(a.commentaire || '')}</textarea>
+    <label for="pt">À commander</label><input id="pt" value="${esc(a.plats_top || '')}" placeholder="Le poulet, évidemment">
+    <label for="pf">À éviter</label><input id="pf" value="${esc(a.plats_flop || '')}">
+    <label>Photos (${PHOTOS_PAR_AVIS} max)</label><div id="phs" class="photos"></div>
+    <input type="file" id="file" accept="image/*" multiple style="margin-top:8px">
+    <p class="hint">Les photos sont compressées sur ton téléphone avant l'envoi (1 280 px, moins de 300 Ko) et leurs données de localisation sont retirées.</p>
+    <p><button class="btn main" style="width:100%" id="go">${avisId ? 'Enregistrer' : 'Publier mon avis'}</button></p>
+  </form>`;
+  const drawPh = () => {
+    $('#phs').innerHTML = gardees.map((p, i) => `<div class="ph"><img data-path="${esc(p)}" alt="Photo"><button type="button" data-rmg="${i}" aria-label="Retirer">✕</button></div>`).join('')
+      + nouvelles.map((n, i) => `<div class="ph"><img src="${n.url}" alt="Nouvelle photo"><button type="button" data-rmn="${i}" aria-label="Retirer">✕</button></div>`).join('');
+    $('#file').disabled = gardees.length + nouvelles.length >= PHOTOS_PAR_AVIS;
+    remplirPhotos($('#phs'));
+  };
+  drawPh();
+  $('#phs').onclick = e => {
+    const g = e.target.dataset.rmg, n = e.target.dataset.rmn;
+    if (g != null) { gardees.splice(+g, 1); drawPh(); }
+    if (n != null) { URL.revokeObjectURL(nouvelles[+n].url); nouvelles.splice(+n, 1); drawPh(); }
+  };
+  $('#file').onchange = async e => {
+    const files = [...e.target.files].slice(0, PHOTOS_PAR_AVIS - gardees.length - nouvelles.length);
+    if (e.target.files.length > files.length) toast(`${PHOTOS_PAR_AVIS} photos maximum par avis`);
+    e.target.value = '';
+    for (const f of files) {
+      try { const blob = await compresser(f); nouvelles.push({ blob, url: URL.createObjectURL(blob) }); drawPh(); toast(`Photo compressée : ${Math.round(f.size / 1024)} Ko → ${Math.round(blob.size / 1024)} Ko`); }
+      catch (er) { toast(erreur(er)); }
+    }
+  };
+  $('#bn').onclick = e => { const b = e.target.closest('[data-n]'); if (!b) return; a.note = +b.dataset.n; $$('#bn button').forEach(x => x.classList.toggle('on', x === b)); $('#nl').textContent = NOTES[a.note]; };
+  $$('.mini').forEach(m => m.onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; const v = +b.dataset.v; a[m.dataset.k] = a[m.dataset.k] === v ? null : v; $$('button', m).forEach(x => x.classList.toggle('on', +x.dataset.v === a[m.dataset.k])); });
+  $('#f').onsubmit = async e => {
+    e.preventDefault();
+    if (a.note == null) { toast('Choisis une note de 0 à 5'); $('#bn').scrollIntoView({ block: 'center' }); return; }
+    const btn = $('#go'); busy(btn, true);
+    const envoyees = [];
+    try {
+      for (const n of nouvelles) envoyees.push(await envoyerPhoto(n.blob, r.id));
+      const row = { note: a.note, date_visite: $('#dv').value || today(), prix_pp: $('#pp').value === '' ? null : +$('#pp').value,
+        occasion: $('#oc').value || null, commentaire: $('#co').value.trim() || null, plats_top: $('#pt').value.trim() || null,
+        plats_flop: $('#pf').value.trim() || null, photos: [...gardees, ...envoyees] };
+      DETAILS.forEach(([k]) => row[k] = a[k] ?? null);
+      if (avisId) {
+        await q(sb.from('avis').update({ ...row, updated_at: new Date().toISOString() }).eq('id', avisId));
+        const retirees = (a.photos || []).filter(p => !gardees.includes(p));
+        if (retirees.length) await sb.storage.from('photos').remove(retirees);
+      } else await q(sb.from('avis').insert({ ...row, resto_id: r.id }));
+      if ((r.envieux || []).includes(S.me.id) && !avisId) await sb.from('envies').delete().eq('resto_id', r.id).eq('membre', S.me.id);
+      await chargerRestos(); toast(avisId ? 'Avis modifié' : 'Avis publié, merci !'); location.hash = '#resto-' + r.id;
+    } catch (er) {
+      if (envoyees.length) await sb.storage.from('photos').remove(envoyees);
+      busy(btn, false); toast(erreur(er));
+    }
+  };
+}
+
+/* ---------- AJOUTER / MODIFIER UN RESTO ---------- */
+function vueAjouter() {
+  const villeDef = S.f.ville || lire('derniere_ville') || S.villes[0]?.id || '';
+  app.innerHTML = `<div class="wrap">
+    <h1>Ajouter un resto</h1>
+    <label for="av">Ville</label><select id="av">${opts(S.villes.map(v => [v.id, v.nom]), villeDef, 'Choisir…')}</select>
+    <label for="an">Nom du resto</label><input id="an" placeholder="Tape au moins 3 lettres" autocomplete="off">
+    <div id="dej"></div><div id="osm"></div>
+    <p><button class="btn" id="man">Saisir à la main</button></p>
+    <p class="hint">Recherche dans OpenStreetMap. Si le resto n'apparaît pas, saisis-le à la main.</p>
+  </div>`;
+  const chercher = debounce(async () => {
+    const nom = $('#an').value.trim(), ville = S.villes.find(v => v.id === +$('#av').value);
+    const dej = S.restos.filter(r => (!ville || r.ville_id === ville.id) && nom.length >= 2 && plain(r.nom).includes(plain(nom))).slice(0, 5);
+    $('#dej').innerHTML = dej.length ? `<div class="hint" style="margin-top:10px">Déjà dans le guide :</div><div class="sugg">${dej.map(r => `<button type="button" data-go="${r.id}"><b>${esc(r.nom)}</b> <span class="meta">${esc(r.quartier || r.ville)}</span></button>`).join('')}</div>` : '';
+    if (nom.length < 3) { $('#osm').innerHTML = ''; return; }
+    $('#osm').innerHTML = '<p class="hint"><span class="spin"></span> Recherche…</p>';
+    try {
+      const res = await photon(nom + (ville ? ' ' + ville.nom : ''), ville);
+      if ($('#an')?.value.trim() !== nom) return;
+      $('#osm').innerHTML = res.length ? `<div class="hint" style="margin-top:10px">Trouvés sur OpenStreetMap :</div><div class="sugg">${res.map((x, i) => `<button type="button" data-i="${i}"><b>${esc(x.nom)}</b><br><span class="meta">${esc(x.adresse || x.quartier)}</span></button>`).join('')}</div>` : '<p class="hint">Rien trouvé sur OpenStreetMap.</p>';
+      $$('#osm [data-i]').forEach(b => b.onclick = () => {
+        const x = res[+b.dataset.i], deja = S.restos.find(r => r.osm_ref && r.osm_ref === x.osm_ref);
+        if (deja) { toast('Ce resto est déjà dans le guide'); location.hash = '#resto-' + deja.id; return; }
+        formResto({ ...x, ville_id: +$('#av').value || null });
+      });
+    } catch { $('#osm').innerHTML = '<p class="hint">Recherche OpenStreetMap indisponible : saisis le resto à la main.</p>'; }
+  }, 450);
+  $('#an').oninput = chercher; $('#av').onchange = () => { ecrire('derniere_ville', $('#av').value); chercher(); };
+  $('#dej').onclick = e => { const b = e.target.closest('[data-go]'); if (b) location.hash = '#resto-' + b.dataset.go; };
+  $('#man').onclick = () => formResto({ nom: $('#an').value.trim(), ville_id: +$('#av').value || null });
+}
+function vueEditerResto(id) {
+  const r = restoById(id); if (!r) return vueChercher();
+  if (!(r.created_by === S.me.id || S.me.is_admin)) { app.innerHTML = '<div class="wrap empty">Seul le créateur de la fiche ou l\'admin peut la modifier.</div>'; return; }
+  formResto(r, true);
+}
+function formResto(x, edition = false) {
+  app.innerHTML = `<form class="wrap" id="f">
+    <h1>${edition ? 'Modifier la fiche' : 'Nouveau resto'}</h1>
+    <label for="rn">Nom</label><input id="rn" required value="${esc(x.nom || '')}">
+    <div class="g2">
+      <div><label for="rv">Ville</label><select id="rv" required>${opts(S.villes.map(v => [v.id, v.nom]), x.ville_id || '', 'Choisir…')}</select></div>
+      <div><label for="rq">Quartier</label><input id="rq" value="${esc(x.quartier || '')}" placeholder="Ex. Croix-Rousse"></div>
+    </div>
+    <label for="ra">Adresse</label><input id="ra" value="${esc(x.adresse || '')}" placeholder="N°, rue">
+    ${x.lat != null ? '<p class="hint">Position trouvée : le resto sera sur la carte.</p>' : '<p class="hint">La position sera recherchée à partir de l\'adresse.</p>'}
+    <div class="g2">
+      <div><label for="rc">Cuisine</label><select id="rc">${opts(S.cuisines.map(c => [c.id, c.nom]), x.cuisine_id || '', '—')}</select></div>
+      <div><label>Gamme de prix</label><div class="mini" id="rp" style="grid-template-columns:repeat(4,minmax(0,1fr))">${[1, 2, 3, 4].map(i => `<button type="button" data-v="${i}" class="${x.prix === i ? 'on' : ''}" title="${PRIX_TXT[i]}">${PRIX[i]}</button>`).join('')}</div></div>
+    </div>
+    <details><summary>Téléphone et site (facultatif)</summary>
+      <label for="rt">Téléphone</label><input id="rt" type="tel" value="${esc(x.telephone || '')}">
+      <label for="rs">Site web</label><input id="rs" type="url" inputmode="url" value="${esc(x.site || '')}" placeholder="https://"></details>
+    <label>Tags</label><div id="tp"></div>
+    <div class="row" style="margin-top:18px">${edition ? '<button class="btn main grow" data-a="save">Enregistrer</button>'
+      : '<button class="btn main grow" data-a="avis">Ajouter et donner mon avis</button><button class="btn grow" data-a="envie">Ajouter à mes envies</button>'}</div>
+  </form>`;
+  let prix = x.prix || null;
+  $('#rp').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; const v = +b.dataset.v; prix = prix === v ? null : v; $$('#rp button').forEach(z => z.classList.toggle('on', +z.dataset.v === prix)); };
+  const picker = tagPicker($('#tp'), x.tag_ids || []);
+  let action = edition ? 'save' : 'avis';
+  $$('[data-a]').forEach(b => b.onclick = () => action = b.dataset.a);
+  $('#f').onsubmit = async e => {
+    e.preventDefault();
+    const btn = $(`[data-a="${action}"]`); busy(btn, true);
+    const ville = S.villes.find(v => v.id === +$('#rv').value);
+    const row = { nom: $('#rn').value.trim(), ville_id: +$('#rv').value, quartier: $('#rq').value.trim() || null, adresse: $('#ra').value.trim() || null,
+      cuisine_id: +$('#rc').value || null, prix, telephone: $('#rt').value.trim() || null, site: safeUrl($('#rs').value) || null };
+    let lat = x.lat ?? null, lon = x.lon ?? null;
+    if ((lat == null || (edition && row.adresse !== x.adresse)) && row.adresse) {
+      try { const g = (await photon(`${row.adresse} ${ville?.nom || ''}`, ville, false))[0]; if (g?.lat != null) { lat = g.lat; lon = g.lon; } } catch {}
+    }
+    Object.assign(row, { lat, lon });
+    try {
+      let id = x.id;
+      if (edition) await q(sb.from('restos').update(row).eq('id', id));
+      else id = (await q(sb.from('restos').insert({ ...row, osm_ref: x.osm_ref || null, created_by: S.me.id }).select('id').single())).id;
+      const avant = edition ? (x.tag_ids || []) : [], apres = picker.sel();
+      const plus = apres.filter(t => !avant.includes(t)), moins = avant.filter(t => !apres.includes(t));
+      if (plus.length) await q(sb.from('resto_tags').insert(plus.map(t => ({ resto_id: id, tag_id: t }))));
+      if (moins.length) await q(sb.from('resto_tags').delete().eq('resto_id', id).in('tag_id', moins));
+      if (action === 'envie') await q(sb.from('envies').insert({ resto_id: id }));
+      ecrire('derniere_ville', row.ville_id);
+      await chargerRestos();
+      toast(edition ? 'Fiche enregistrée' : action === 'envie' ? 'Ajouté à tes envies' : 'Resto ajouté');
+      location.hash = action === 'avis' ? '#avis-' + id : '#resto-' + id;
+    } catch (er) {
+      busy(btn, false);
+      if (er.code === '23505') { await chargerRestos(); const d = S.restos.find(r => r.osm_ref === x.osm_ref); toast('Ce resto est déjà dans le guide'); if (d) location.hash = '#resto-' + d.id; }
+      else toast(erreur(er));
+    }
+  };
+}
+
+/* ---------- FIL D'ACTU ---------- */
+async function vueFil() {
+  app.innerHTML = '<div class="wrap"><h1>Le fil</h1><div id="feed" class="empty"><span class="spin"></span></div></div>';
+  try {
+    const [avis, envies] = await Promise.all([
+      q(sb.from('avis').select('id,resto_id,auteur,note,commentaire,photos,created_at').order('created_at', { ascending: false }).limit(40)),
+      q(sb.from('envies').select('resto_id,membre,created_at').order('created_at', { ascending: false }).limit(20))]);
+    const items = [...avis.map(a => ({ t: 'avis', d: a.created_at, a })), ...envies.map(e => ({ t: 'envie', d: e.created_at, e }))].sort((x, y) => y.d.localeCompare(x.d));
+    $('#feed').className = '';
+    $('#feed').innerHTML = items.length ? items.map(it => {
+      if (it.t === 'avis') { const a = it.a, r = restoById(a.resto_id); if (!r) return '';
+        return `<a class="feed-item" href="#resto-${r.id}">${noteBadge(a.note, 'sm')}<div><b>${esc(prenom(a.auteur))}</b> a noté <b>${esc(r.nom)}</b> <span class="meta">· ${esc(r.ville)}</span>
+          <div class="label">${esc(NOTES[a.note])}</div>${a.commentaire ? `<div class="small mute">${esc(a.commentaire.slice(0, 140))}${a.commentaire.length > 140 ? '…' : ''}</div>` : ''}
+          <div class="meta">${dateFr(a.created_at)}${a.photos?.length ? ` · ${a.photos.length} photo${a.photos.length > 1 ? 's' : ''}` : ''}</div></div></a>`; }
+      const r = restoById(it.e.resto_id); if (!r) return '';
+      return `<a class="feed-item" href="#resto-${r.id}"><span class="note sm" style="background:var(--mus);color:#1b1916">?</span><div><b>${esc(prenom(it.e.membre))}</b> veut tester <b>${esc(r.nom)}</b> <span class="meta">· ${esc(r.ville)}</span><div class="meta">${dateFr(it.d)}</div></div></a>`;
+    }).join('') : '<div class="empty">Rien pour l\'instant. Ajoute le premier resto !</div>';
+  } catch (e) { $('#feed').textContent = erreur(e); }
+}
+
+/* ---------- POTES ---------- */
+function vueMembres() {
+  const cpt = id => S.restos.filter(r => (r.auteurs || []).includes(id)).length;
+  const l = S.profiles.filter(p => p.actif).sort((a, b) => cpt(b.id) - cpt(a.id));
+  app.innerHTML = `<div class="wrap"><h1>Les potes</h1><p class="mute">${l.length} membre${l.length > 1 ? 's' : ''}</p><div class="stack">
+    ${l.map(p => `<a class="resto card" href="#membre-${p.id}"><span class="note sm" style="background:var(--ink);color:var(--bg)">${esc((p.prenom || '?')[0].toUpperCase())}</span><div><h3>${esc(p.prenom)}</h3><div class="meta">${cpt(p.id)} resto${cpt(p.id) > 1 ? 's' : ''} testé${cpt(p.id) > 1 ? 's' : ''} · ${S.restos.filter(r => (r.envieux || []).includes(p.id)).length} envie(s)</div></div></a>`).join('')}
+  </div></div>`;
+}
+async function vueMembre(id) {
+  const p = S.profiles.find(x => x.id === id); if (!p) return vueMembres();
+  app.innerHTML = '<div class="wrap empty"><span class="spin"></span></div>';
+  let avis = [];
+  try { avis = await q(sb.from('avis').select('*').eq('auteur', id).order('date_visite', { ascending: false })); } catch (e) { toast(erreur(e)); }
+  const moy = avis.length ? avis.reduce((s, a) => s + a.note, 0) / avis.length : null;
+  const envies = S.restos.filter(r => (r.envieux || []).includes(id));
+  app.innerHTML = `<div class="wrap stack"><a href="#membres" class="small">← Les potes</a>
+    <h1>${esc(p.prenom)}</h1>
+    <p class="mute">${avis.length} avis${moy != null ? ` · note moyenne donnée ${moy.toFixed(1).replace('.', ',')}` : ''}</p>
+    <button class="btn" id="filtre">Voir ses restos dans la recherche</button>
+    ${envies.length ? `<h2>Veut tester</h2><div class="chips">${envies.map(r => `<a class="chip" href="#resto-${r.id}">${esc(r.nom)}</a>`).join('')}</div>` : ''}
+    <h2>Ses avis</h2>${avis.length ? avis.map(a => avisHtml(a, true)).join('') : '<p class="mute">Pas encore d\'avis.</p>'}
+  </div>`;
+  remplirPhotos(); bindAvisActions(() => vueMembre(id));
+  $('#filtre').onclick = () => { Object.assign(S.f, { ami: id, ville: '', vue: 'liste' }); sauverFiltres(); location.hash = '#chercher'; };
+}
+
+/* ---------- MOI ---------- */
+function vueMoi() {
+  const doitPrenom = !lire('prenom_ok_' + S.me.id) && S.me.prenom === (S.session.user.email || '').split('@')[0];
+  app.innerHTML = `<div class="wrap stack">
+    <h1>Moi</h1>
+    ${doitPrenom ? '<div class="card"><b>Bienvenue !</b> Indique le prénom que tes potes verront sur tes avis.</div>' : ''}
+    <form id="fp" class="card"><label for="pr" style="margin-top:0">Prénom affiché</label><div class="row"><input id="pr" class="grow" value="${esc(S.me.prenom)}" required maxlength="30" style="flex:1 1 160px"><button class="btn main">Enregistrer</button></div></form>
+    <form id="fm" class="card"><label for="mp" style="margin-top:0">Nouveau mot de passe</label><div class="row"><input id="mp" class="grow" type="password" minlength="8" autocomplete="new-password" required style="flex:1 1 160px"><button class="btn">Changer</button></div><p class="hint">8 caractères minimum.</p></form>
+    <div class="card"><b>Installer l'appli</b><p class="small" style="margin:6px 0 0">iPhone : Safari → Partager → « Sur l'écran d'accueil ». Android : Chrome → menu ⋮ → « Ajouter à l'écran d'accueil ».</p></div>
+    <div class="row"><a class="btn" href="#chercher" id="mesenvies">Mes envies à tester</a><button class="btn" id="csv">Exporter les avis (CSV)</button>
+      ${S.me.is_admin ? '<a class="btn main" href="#admin">Administration</a>' : ''}<button class="btn danger" id="out">Se déconnecter</button></div>
+    <p class="hint">Connecté avec ${esc(S.session.user.email)}</p>
+  </div>`;
+  $('#fp').onsubmit = async e => {
+    e.preventDefault(); const v = $('#pr').value.trim(); if (!v) return;
+    try { await q(sb.from('profiles').update({ prenom: v }).eq('id', S.me.id)); S.me.prenom = v; const p = S.profiles.find(x => x.id === S.me.id); if (p) p.prenom = v; ecrire('prenom_ok_' + S.me.id, true); $('#who').textContent = v; toast('Prénom enregistré'); vueMoi(); }
+    catch (er) { toast(erreur(er)); }
+  };
+  $('#fm').onsubmit = async e => { e.preventDefault(); const { error } = await sb.auth.updateUser({ password: $('#mp').value }); toast(error ? erreur(error) : 'Mot de passe changé'); if (!error) $('#mp').value = ''; };
+  $('#mesenvies').onclick = () => { Object.assign(S.f, { statut: 'envies', ami: '', vue: 'liste' }); sauverFiltres(); };
+  $('#csv').onclick = exporterCsv;
+  $('#out').onclick = () => sb.auth.signOut();
+}
+async function exporterCsv() {
+  try {
+    const avis = await q(sb.from('avis').select('*').order('date_visite', { ascending: false }).limit(10000));
+    const c = v => { const s = String(v ?? ''); return /[;"\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const cols = ['Resto', 'Ville', 'Quartier', 'Adresse', 'Cuisine', 'Gamme', 'Tags', 'Membre', 'Date visite', 'Note', 'Libellé', 'Cuisine /5', 'Service /5', 'Ambiance /5', 'Qualité-prix /5', 'Prix/pers. €', 'Occasion', 'Commentaire', 'À commander', 'À éviter', 'Nb photos'];
+    const lignes = avis.map(a => { const r = restoById(a.resto_id) || {}; return [r.nom, r.ville, r.quartier, r.adresse, r.cuisine, PRIX[r.prix || 0], tagsDe(r).map(t => t.nom).join(', '), prenom(a.auteur), a.date_visite, a.note, NOTES[a.note], a.n_cuisine, a.n_service, a.n_ambiance, a.n_qp, a.prix_pp, a.occasion, a.commentaire, a.plats_top, a.plats_flop, (a.photos || []).length].map(c).join(';'); });
+    const sansAvis = S.restos.filter(r => !r.nb_avis).map(r => [r.nom, r.ville, r.quartier, r.adresse, r.cuisine, PRIX[r.prix || 0], tagsDe(r).map(t => t.nom).join(', ')].map(c).join(';'));
+    const blob = new Blob(['﻿' + [cols.join(';'), ...lignes, ...sansAvis].join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `restos-${today()}.csv`; document.body.append(a); a.click(); a.remove();
+    toast(`${avis.length} avis exportés`);
+  } catch (e) { toast(erreur(e)); }
+}
+
+/* ---------- ADMINISTRATION ---------- */
+async function vueAdmin() {
+  if (!S.me.is_admin) { location.hash = '#moi'; return; }
+  app.innerHTML = '<div class="wrap empty"><span class="spin"></span></div>';
+  let membres = [];
+  try { membres = await q(sb.rpc('admin_membres')); } catch (e) { toast(erreur(e)); }
+  const usage = S.tags.map(t => [t.id, S.restos.filter(r => (r.tag_ids || []).includes(t.id)).length]);
+  app.innerHTML = `<div class="wrap stack"><a href="#moi" class="small">← Moi</a><h1>Administration</h1>
+    <details class="card" open><summary>Membres (${membres.length})</summary>
+      <p class="hint">Pour inviter un pote : Supabase → Authentication → Users → Add user → Create new user (e-mail + mot de passe provisoire, case « Auto Confirm User » cochée). Envoie-lui ensuite le lien de l'appli et ses identifiants.</p>
+      <table><thead><tr><td>Membre</td><td>Droits</td><td>Mot de passe</td></tr></thead><tbody>
+      ${membres.map(m => `<tr data-m="${m.id}"><td><input class="mp" value="${esc(m.prenom)}" aria-label="Prénom" style="padding:6px 8px"><div class="hint">${esc(m.email)}<br>${m.nb_avis} avis · ${m.derniere_connexion ? 'vu le ' + dateFr(m.derniere_connexion) : 'jamais connecté'}</div></td>
+        <td><label style="margin:0;font-weight:500"><input type="checkbox" class="ma" ${m.actif ? 'checked' : ''} style="width:auto"> Actif</label><label style="margin:0;font-weight:500"><input type="checkbox" class="mad" ${m.is_admin ? 'checked' : ''} style="width:auto"> Admin</label></td>
+        <td><input class="mpw" type="text" placeholder="Nouveau (8 car. min)" style="padding:6px 8px"><button class="btn small mpwb" style="margin-top:4px">Définir</button></td></tr>`).join('')}
+      </tbody></table></details>
+    <details class="card"><summary>Tags (${S.tags.length})</summary>
+      <p class="hint">Range les nouveaux tags dans une famille, renomme-les ou fusionne les doublons : les restos suivent.</p>
+      <table><thead><tr><td>Tag</td><td>Famille</td><td>Fusionner dans…</td></tr></thead><tbody>
+      ${S.tags.map(t => `<tr data-t="${t.id}"><td><input class="tn" value="${esc(t.nom)}" style="padding:6px 8px"><div class="hint">${usage.find(u => u[0] === t.id)[1]} resto(s)</div></td>
+        <td><select class="tf" style="padding:6px 8px">${FAMILLES.map(f => `<option ${t.famille === f ? 'selected' : ''}>${f}</option>`).join('')}</select></td>
+        <td><select class="tm" style="padding:6px 8px"><option value="">—</option>${S.tags.filter(o => o.id !== t.id).map(o => `<option value="${o.id}">${esc(o.nom)}</option>`).join('')}</select><button class="btn small danger tdel" style="margin-top:4px">Supprimer</button></td></tr>`).join('')}
+      </tbody></table></details>
+    <details class="card"><summary>Villes et cuisines</summary>
+      <label for="nv">Nouvelle ville</label><div class="row"><input id="nv" class="grow" style="flex:1 1 160px"><button class="btn small" id="nvb">Ajouter</button></div>
+      <p class="hint">${S.villes.map(v => esc(v.nom)).join(', ')}</p>
+      <label for="nc">Nouvelle cuisine</label><div class="row"><input id="nc" class="grow" style="flex:1 1 160px"><button class="btn small" id="ncb">Ajouter</button></div>
+      <p class="hint">${S.cuisines.map(c => esc(c.nom)).join(', ')}</p></details>
+  </div>`;
+  const rerun = async msg => { await chargerRefs(); await chargerRestos(); toast(msg); vueAdmin(); };
+  $$('tr[data-m]').forEach(tr => {
+    const id = tr.dataset.m;
+    $('.mp', tr).onchange = async e => { try { await q(sb.rpc('admin_renommer_membre', { p_id: id, p_prenom: e.target.value })); await chargerRefs(); toast('Prénom modifié'); } catch (er) { toast(erreur(er)); } };
+    const regler = async () => { try { await q(sb.rpc('admin_regler_membre', { p_id: id, p_actif: $('.ma', tr).checked, p_admin: $('.mad', tr).checked })); await chargerRefs(); toast('Droits mis à jour'); } catch (er) { toast(erreur(er)); vueAdmin(); } };
+    $('.ma', tr).onchange = regler; $('.mad', tr).onchange = regler;
+    $('.mpwb', tr).onclick = async e => { const v = $('.mpw', tr).value; if (v.length < 8) return toast('8 caractères minimum'); busy(e.target, true);
+      try { await q(sb.rpc('admin_mot_de_passe', { p_id: id, p_mdp: v })); toast('Mot de passe défini : transmets-le à ton pote'); } catch (er) { toast(erreur(er)); } busy(e.target, false); };
+  });
+  $$('tr[data-t]').forEach(tr => {
+    const id = +tr.dataset.t;
+    $('.tn', tr).onchange = async e => { try { await q(sb.from('tags').update({ nom: e.target.value }).eq('id', id)); await rerun('Tag renommé'); } catch (er) { toast(er.code === '23505' ? 'Ce nom existe déjà : utilise plutôt la fusion' : erreur(er)); } };
+    $('.tf', tr).onchange = async e => { try { await q(sb.from('tags').update({ famille: e.target.value }).eq('id', id)); await chargerRefs(); toast('Famille modifiée'); } catch (er) { toast(erreur(er)); } };
+    $('.tm', tr).onchange = e => { const cible = +e.target.value; if (!cible) return; const n = S.tags.find(t => t.id === cible)?.nom;
+      confirmer(`Fusionner « ${S.tags.find(t => t.id === id).nom} » dans « ${n} » ?`, async () => { await q(sb.rpc('admin_fusion_tags', { p_source: id, p_cible: cible })); await rerun('Tags fusionnés'); }); };
+    $('.tdel', tr).onclick = () => confirmer('Supprimer ce tag de tous les restos ?', async () => { await q(sb.from('tags').delete().eq('id', id)); await rerun('Tag supprimé'); });
+  });
+  $('#nvb').onclick = async e => {
+    const nom = $('#nv').value.trim(); if (!nom) return; busy(e.target, true);
+    let lat = null, lon = null;
+    try { const p = new URLSearchParams({ q: nom, limit: 1 }); p.append('osm_tag', 'place'); const r = await fetch(PHOTON + '?' + p); const f = (await r.json()).features?.[0]; if (f) [lon, lat] = f.geometry.coordinates; } catch {}
+    try { await q(sb.from('villes').insert({ nom, lat, lon })); await rerun('Ville ajoutée'); } catch (er) { busy(e.target, false); toast(erreur(er)); }
+  };
+  $('#ncb').onclick = async () => { const nom = $('#nc').value.trim(); if (!nom) return; try { await q(sb.from('cuisines').insert({ nom })); await rerun('Cuisine ajoutée'); } catch (er) { toast(erreur(er)); } };
+}
+}
+</script>
+</body>
+</html>
